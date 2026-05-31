@@ -45,6 +45,15 @@ namespace WolvenKit.CLI
 
         [Option("verbose", Required = false, HelpText = "Print verbose info")]
         public bool Verbose { get; set; } = false;
+
+        [Option("merge-anims", Required = false, HelpText = "Merge CSkeletalAnimationSet files: append animations from --additional into --input, write result to --output")]
+        public bool MergeAnims { get; set; } = false;
+
+        [Option("additional", Required = false, HelpText = "Comma-separated paths of additional .w2anims files to merge into --input (used with --merge-anims)")]
+        public string Additional { get; set; }
+
+        [Option("count-anims", Required = false, HelpText = "Print the number of animations in a CSkeletalAnimationSet CR2W file")]
+        public bool CountAnims { get; set; } = false;
     }
     class Program
     {
@@ -153,6 +162,33 @@ namespace WolvenKit.CLI
                 Print($"Importing JSON->SRT..\nInput JSON: {opts.InputPath}\nOutput SRT: {opts.OutputPath}");
                 var SRT = Srtfile.ReadFromJSON(opts.InputPath);
                 SRT.WriteToSRTFile(opts.OutputPath);
+            }
+            else if (opts.MergeAnims)
+            {
+                if (string.IsNullOrEmpty(opts.OutputPath))
+                    opts.OutputPath = opts.InputPath + ".merged";
+
+                var additionals = string.IsNullOrEmpty(opts.Additional)
+                    ? Enumerable.Empty<string>()
+                    : opts.Additional.Split(',').Select(s => s.Trim());
+
+                Print($"Merging animation sets..\nBase: {opts.InputPath}\nAdditional: {(string.IsNullOrEmpty(opts.Additional) ? "(none)" : opts.Additional)}\nOutput: {opts.OutputPath}");
+                try
+                {
+                    if (!CR2WScripts.MergeAnimationSets(opts.InputPath, additionals, opts.OutputPath))
+                        PrintError($"ERROR merging animation sets!");
+                }
+                catch (Exception ex)
+                {
+                    PrintError($"EXCEPTION: {ex}");
+                }
+            }
+            else if (opts.CountAnims)
+            {
+                var cr2w = CR2WScripts.LoadCR2WFile(opts.InputPath);
+                var animSet = cr2w?.chunks.Select(c => c.data).OfType<WolvenKit.CR2W.Types.CSkeletalAnimationSet>().FirstOrDefault();
+                int count = animSet?.Animations?.Elements?.Count ?? 0;
+                PrintOK($"{opts.InputPath}: {count} animation(s)");
             }
             else
             {
