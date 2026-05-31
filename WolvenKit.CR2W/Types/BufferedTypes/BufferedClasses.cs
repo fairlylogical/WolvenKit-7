@@ -203,8 +203,11 @@ namespace WolvenKit.CR2W.Types
     /// </summary>
     public partial class CExtAnimEventsFile : CResource
     {
-        // REDBuffer(true) to ignore writing in base class
-        [Ordinal(1000)] [REDBuffer(true)] public CArray<CExtAnimEvent> ExtAnimEvents { get; set; }
+        // Renamed from ExtAnimEvents to avoid a FastMember name collision with
+        // CSkeletalAnimationSet.ExtAnimEvents (CArray<CHandle<CExtAnimEventsFile>>).
+        // CSkeletalAnimationSet.Read/Write already skip this buffer via the
+        // "this is CSkeletalAnimationSet" guard, so the rename is safe.
+        [Ordinal(1000)] [REDBuffer(true)] public CArray<CExtAnimEvent> BufferedExtAnimEvents { get; set; }
 
         public override void Read(BinaryReader file, uint size)
         {
@@ -216,17 +219,16 @@ namespace WolvenKit.CR2W.Types
 
             // this is w2animev file
             var events_cnt = file.ReadUInt32();
-            // ExtAnimEvents = new CArray<CExtAnimEvent>(cr2w, this, nameof(ExtAnimEvents)) { IsSerialized = true };
-            ExtAnimEvents = (CArray<CExtAnimEvent>)CR2WTypeManager.Create("array:2,0,CExtAnimEvent", nameof(ExtAnimEvents), cr2w, this);
+            BufferedExtAnimEvents = (CArray<CExtAnimEvent>)CR2WTypeManager.Create("array:2,0,CExtAnimEvent", "ExtAnimEvents", cr2w, this);
 
 			for (int i = 0; i < events_cnt; i += 1) {
                 var oldOffset = file.BaseStream.Position;
                 UInt32 SkipSize = file.ReadUInt32();
                 UInt16 cnameIdx = file.ReadUInt16();
                 String eventType = cr2w.names[cnameIdx].Str;
-                CVariable extAnimEvent = CR2WTypeManager.Create(eventType, i.ToString(), cr2w, ExtAnimEvents);
+                CVariable extAnimEvent = CR2WTypeManager.Create(eventType, i.ToString(), cr2w, BufferedExtAnimEvents);
                 extAnimEvent.Read(file, size);
-                ExtAnimEvents.AddVariable(extAnimEvent);
+                BufferedExtAnimEvents.AddVariable(extAnimEvent);
             }
         }
 
@@ -238,17 +240,17 @@ namespace WolvenKit.CR2W.Types
                 return;
 
             // this is w2animev file
-            file.Write(ExtAnimEvents.Count);
+            file.Write(BufferedExtAnimEvents.Count);
 
-            for (int i = 0; i < ExtAnimEvents.Count; i += 1)
+            for (int i = 0; i < BufferedExtAnimEvents.Count; i += 1)
             {
                 var skipSizeOffset = file.BaseStream.Position;
                 file.Write((UInt32) 0);  // dummy skip size
-                String eventType = ExtAnimEvents.Elements[i].REDType;
+                String eventType = BufferedExtAnimEvents.Elements[i].REDType;
                 UInt16 cnameTypeIdx = (UInt16)cr2w.names.FindIndex(_ => _.Str == eventType);
                 file.Write(cnameTypeIdx);
-                CVariable extAnimEvent = CR2WTypeManager.Create(eventType, i.ToString(), cr2w, ExtAnimEvents);
-                ExtAnimEvents.Elements[i].Write(file);
+                CVariable extAnimEvent = CR2WTypeManager.Create(eventType, i.ToString(), cr2w, BufferedExtAnimEvents);
+                BufferedExtAnimEvents.Elements[i].Write(file);
                 var newOffset = file.BaseStream.Position;
                 UInt32 skipSize = (UInt32)(newOffset - skipSizeOffset);
                 file.BaseStream.Position = skipSizeOffset;
